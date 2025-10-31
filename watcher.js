@@ -2,9 +2,59 @@ import { scrape, defaultUrl } from './scrape.js';
 import { apply } from './apply.js';
 import fs from 'fs/promises';
 import path from 'path';
+import { fileURLToPath } from 'url';
 
 const HREFS_FILE = path.resolve(process.cwd(), 'hrefs.json');
 const INTERVAL_MS = Number(process.env.WATCH_INTERVAL_MS) || 60_000; // default 60s for quicker testing
+
+// Only start watching if this is the main module
+const __filename = fileURLToPath(import.meta.url);
+if (process.argv[1] === __filename) {
+    console.log('watcher.js started (main):', new Date().toISOString(), 'PID:', process.pid);
+    watch();
+}
+
+
+async function watch() {
+    const runOnceOnly = process.argv.includes('once');
+    try {
+        await runOnce(defaultUrl);
+    } catch (err) {
+        console.error('Watcher initial run error:', err.message || err);
+    }
+    if (runOnceOnly) return;
+
+    console.log(`Starting periodic watcher, interval ${INTERVAL_MS}ms`);
+    // Log memory usage every interval
+    const startHeap = process.memoryUsage();
+    console.log('Initial memory:', JSON.stringify(startHeap));
+
+    setInterval(async () => {
+        try {
+            await runOnce(defaultUrl);
+            // Log current memory usage and diff from start
+            const currentHeap = process.memoryUsage();
+            const heapDiff = {
+                rss: (currentHeap.rss - startHeap.rss) / 1024 / 1024,
+                heapTotal: (currentHeap.heapTotal - startHeap.heapTotal) / 1024 / 1024,
+                heapUsed: (currentHeap.heapUsed - startHeap.heapUsed) / 1024 / 1024
+            };
+            console.log('Memory diff (MB):', JSON.stringify(heapDiff));
+
+            // Force garbage collection if available (requires --expose-gc)
+            if (global.gc) {
+                global.gc();
+                console.log('Garbage collection triggered');
+            }
+        } catch (err) {
+            console.error('Watcher error during interval run:', err.message || err);
+        }
+    }, INTERVAL_MS);
+}
+
+function sleep(time) {
+    return new Promise((resolve) => setTimeout(resolve, time));
+}
 
 async function loadSaved() {
     try {
@@ -47,29 +97,6 @@ async function runOnce(url = defaultUrl) {
 
     await saveSaved(saved);
     return { newHrefs, saved };
-}
-
-async function watch() {
-    const runOnceOnly = process.argv.includes('once');
-    try {
-        await runOnce(defaultUrl);
-    } catch (err) {
-        console.error('Watcher initial run error:', err.message || err);
-    }
-    if (runOnceOnly) return;
-
-    console.log(`Starting periodic watcher, interval ${INTERVAL_MS}ms`);
-    setInterval(async () => {
-        try {
-            await runOnce(defaultUrl);
-        } catch (err) {
-            console.error('Watcher error during interval run:', err.message || err);
-        }
-    }, INTERVAL_MS);
-}
-
-if (process.argv[1] && process.argv[1].endsWith('watcher.js')) {
-    watch();
 }
 
 export default { runOnce, watch };

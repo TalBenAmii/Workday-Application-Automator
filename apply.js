@@ -4,9 +4,10 @@ import { fileURLToPath } from 'url';
 
 export async function apply(url) {
     console.log("Applying to:", url);
+    const runOnceOnly = process.argv.includes('once');
 
     const browser = await puppeteer.launch({
-        headless: 'new',
+        headless: runOnceOnly ? false : 'new',
         defaultViewport: false,
     });
     const page = await browser.newPage();
@@ -38,23 +39,26 @@ export async function apply(url) {
             await page.locator('div ::-p-text(Male)').click();
             await page.locator('input[id="termsAndConditions--acceptTermsAndAgreements"]').click({ delay: 200 });
             await page.locator('div ::-p-text(Save and Continue)').click({ delay: 1000 });
+            if (!runOnceOnly) {
+                await page.locator('div ::-p-text(Submit)').click({ delay: 1000 });
+                await page.locator('div ::-p-text(Submit)').click();
+            }
+
         } else {
             console.warn('page.locator is not available on this Page object. The original script used Playwright locators.');
         }
     } catch (err) {
         console.error('Error running apply flow (this may be expected if using puppeteer instead of Playwright):', err.message);
     }
-
     // For testing: print the page the script landed on
     let finalUrl = '';
     try {
         finalUrl = page.url();
-        console.log('Apply ended on page:', finalUrl);
     } catch (err) {
         // ignore
+    } finally {
+        await browser.close();
     }
-
-    await browser.close();
     return finalUrl;
 }
 
