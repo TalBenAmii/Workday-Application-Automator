@@ -15,6 +15,7 @@
   "author": "",
   "license": "ISC",
   "dependencies": {
+    "nodemailer": "^7.0.10",
     "puppeteer": "^21.11.0"
   }
 }
